@@ -20,15 +20,11 @@ class GitHubOAuthService:
 
     def get_authorization_url(self, state: str) -> str:
         """Generate GitHub OAuth authorization URL."""
-        oauth = OAuth2Session(
-            self.client_id,
-            redirect_uri=self.redirect_uri,
-            state=state
+        oauth = OAuth2Session(self.client_id, redirect_uri=self.redirect_uri)
+        url, _ = oauth.create_authorization_url(
+            self.GITHUB_AUTH_URL, state=state
         )
-        authorization_url = oauth.create_authorization_url(
-            self.GITHUB_AUTH_URL
-        )
-        return authorization_url
+        return url
 
     def fetch_token(self, code: str) -> Dict[str, Any]:
         """Fetch access token from GitHub."""
