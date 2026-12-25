@@ -63,27 +63,36 @@ class ClaudeProvider(BaseLLMProvider):
             except Exception:
                 pass  # gracefully skip web search if SDK is too old
 
-        response = await self.client.messages.create(**kwargs)
+        try:
+            response = await self.client.messages.create(**kwargs)
+        except anthropic.BadRequestError:
+            # ponytail: retry without tools — Haiku and some other models don't support web_search_20250305
+            if "tools" in kwargs:
+                kwargs.pop("tools")
+                response = await self.client.messages.create(**kwargs)
+            else:
+                raise
 
         input_tokens = response.usage.input_tokens
         output_tokens = response.usage.output_tokens
         estimated_cost = self.estimate_cost(input_tokens, output_tokens)
 
-        # Assemble text reply and extract any web-search results
+        # Assemble text reply and extract any web-search results.
+        # server_tool_use = Claude called web search (server-side, no client round-trip needed).
+        # web_search_result_block = search results returned inline.
         text_parts: List[str] = []
         web_sources: List[dict] = []
 
         for block in response.content:
             if block.type == "text":
                 text_parts.append(block.text)
-            elif block.type == "tool_result":
-                # web_search tool returns a list of result objects
-                for item in (block.content or []):
+            elif hasattr(block, "type") and "web_search_result" in block.type:
+                for item in (getattr(block, "results", None) or []):
                     if isinstance(item, dict):
                         web_sources.append({
                             "title": item.get("title", ""),
                             "url": item.get("url", ""),
-                            "snippet": item.get("encrypted_content", item.get("snippet", "")),
+                            "snippet": item.get("snippet", ""),
                         })
 
         return LLMResponse(

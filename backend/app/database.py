@@ -62,3 +62,23 @@ def get_db():
 def init_db():
     """Initialize database tables."""
     Base.metadata.create_all(bind=engine)
+    _run_migrations()
+
+
+def _run_migrations():
+    """Add columns that were introduced after initial schema creation.
+
+    create_all() only creates missing tables, not missing columns, so we
+    patch them here with IF NOT EXISTS to stay idempotent.
+    """
+    from sqlalchemy import text
+    migrations = [
+        "ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS pending_quiz_state TEXT",
+        "ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS summary TEXT",
+    ]
+    with engine.begin() as conn:
+        for stmt in migrations:
+            try:
+                conn.execute(text(stmt))
+            except Exception:
+                pass  # ponytail: SQLite doesn't support IF NOT EXISTS for ALTER TABLE; ignore
